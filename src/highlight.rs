@@ -1,6 +1,6 @@
 //! Incremental syntect highlighting with per-line state cache.
-use ropey::Rope;
 use crate::ui::Color;
+use ropey::Rope;
 use std::sync::OnceLock;
 use syntect::highlighting::{FontStyle, HighlightIterator, HighlightState, Highlighter, Theme};
 use syntect::parsing::{ParseState, ScopeStack, SyntaxDefinition, SyntaxReference, SyntaxSet};
@@ -12,14 +12,20 @@ pub fn syntax_set() -> &'static SyntaxSet {
     static S: OnceLock<SyntaxSet> = OnceLock::new();
     S.get_or_init(|| {
         let mut b = SyntaxSet::load_defaults_newlines().into_builder();
-        if let Ok(def) = SyntaxDefinition::load_from_str(TOML_SYNTAX, true, None) { b.add(def); }
+        if let Ok(def) = SyntaxDefinition::load_from_str(TOML_SYNTAX, true, None) {
+            b.add(def);
+        }
         b.build()
     })
 }
 pub fn theme(dark: bool) -> &'static Theme {
     static T: OnceLock<(Theme, Theme)> = OnceLock::new();
     let t = T.get_or_init(|| (build_theme(false), build_theme(true)));
-    if dark { &t.1 } else { &t.0 }
+    if dark {
+        &t.1
+    } else {
+        &t.0
+    }
 }
 
 /// Editor backgrounds the syntax colours are checked against (see panels::THEME_KEYS).
@@ -58,12 +64,24 @@ const PALETTE: &[(&str, &str, &str, &str)] = &[
 
 fn hex(c: &str) -> syntect::highlighting::Color {
     let v = u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0);
-    syntect::highlighting::Color { r: (v >> 16) as u8, g: (v >> 8) as u8, b: v as u8, a: 0xff }
+    syntect::highlighting::Color {
+        r: (v >> 16) as u8,
+        g: (v >> 8) as u8,
+        b: v as u8,
+        a: 0xff,
+    }
 }
 
 #[cfg(test)]
 fn lum((r, g, b): (u8, u8, u8)) -> f64 {
-    let f = |c: u8| { let c = c as f64 / 255.0; if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) } };
+    let f = |c: u8| {
+        let c = c as f64 / 255.0;
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
     0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
 }
 
@@ -79,19 +97,47 @@ fn build_theme(dark: bool) -> Theme {
     use syntect::highlighting::{ScopeSelectors, StyleModifier, ThemeItem, ThemeSettings};
     let fg = if dark { "#d4d4d4" } else { "#24292f" };
     let bg = if dark { BG_DARK } else { BG_LIGHT };
-    let mut t = Theme { name: Some(if dark { "NotEdit One Dark" } else { "NotEdit GitHub Light" }.into()), ..Default::default() };
+    let mut t = Theme {
+        name: Some(
+            if dark {
+                "NotEdit One Dark"
+            } else {
+                "NotEdit GitHub Light"
+            }
+            .into(),
+        ),
+        ..Default::default()
+    };
     t.settings = ThemeSettings {
         foreground: Some(hex(fg)),
-        background: Some(syntect::highlighting::Color { r: bg.0, g: bg.1, b: bg.2, a: 0xff }),
+        background: Some(syntect::highlighting::Color {
+            r: bg.0,
+            g: bg.1,
+            b: bg.2,
+            a: 0xff,
+        }),
         ..Default::default()
     };
     for (scope, l, d, style) in PALETTE {
         let mut fs = FontStyle::empty();
-        if style.contains('b') { fs |= FontStyle::BOLD; }
-        if style.contains('i') { fs |= FontStyle::ITALIC; }
-        if style.contains('u') { fs |= FontStyle::UNDERLINE; }
+        if style.contains('b') {
+            fs |= FontStyle::BOLD;
+        }
+        if style.contains('i') {
+            fs |= FontStyle::ITALIC;
+        }
+        if style.contains('u') {
+            fs |= FontStyle::UNDERLINE;
+        }
         if let Ok(sel) = ScopeSelectors::from_str(scope) {
-            t.scopes.push(ThemeItem { scope: sel, style: StyleModifier { foreground: Some(hex(if dark { d } else { l })), background: None, font_style: Some(fs) } });
+            t.scopes.push(ThemeItem {
+                scope: sel,
+                style: StyleModifier {
+                    foreground: Some(hex(if dark { d } else { l })),
+                    background: None,
+                    font_style: Some(fs),
+                },
+            });
         }
     }
     t
@@ -101,7 +147,8 @@ fn build_theme(dark: bool) -> Theme {
 pub fn export_html(text: &str, lang: &str, ext: Option<&str>, title: &str, dark: bool) -> String {
     let ss = syntax_set();
     let syn = find_syntax(lang, ext).unwrap_or_else(|| ss.find_syntax_plain_text());
-    let body = syntect::html::highlighted_html_for_string(text, ss, syn, theme(dark)).unwrap_or_default();
+    let body =
+        syntect::html::highlighted_html_for_string(text, ss, syn, theme(dark)).unwrap_or_default();
     let esc = title.replace('&', "&amp;").replace('<', "&lt;");
     format!("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{esc}</title>\n<style>body{{margin:0}} pre{{margin:0;padding:12px;font-family:'DejaVu Sans Mono',Consolas,monospace;font-size:13px}} @media print{{pre{{white-space:pre-wrap}}}}</style></head><body>\n{body}</body></html>\n")
 }
@@ -111,14 +158,33 @@ pub fn match_bracket(rope: &Rope, pos: usize) -> Option<(usize, usize)> {
     const LIMIT: usize = 1_000_000;
     let len = rope.len_chars();
     let is_br = |c: char| "()[]{}".contains(c);
-    let i = if pos < len && is_br(rope.char(pos)) { pos } else if pos > 0 && pos <= len && is_br(rope.char(pos - 1)) { pos - 1 } else { return None };
+    let i = if pos < len && is_br(rope.char(pos)) {
+        pos
+    } else if pos > 0 && pos <= len && is_br(rope.char(pos - 1)) {
+        pos - 1
+    } else {
+        return None;
+    };
     let c = rope.char(i);
-    let (open, close, fwd) = match c { '(' => ('(', ')', true), '[' => ('[', ']', true), '{' => ('{', '}', true),
-        ')' => ('(', ')', false), ']' => ('[', ']', false), _ => ('{', '}', false) };
+    let (open, close, fwd) = match c {
+        '(' => ('(', ')', true),
+        '[' => ('[', ']', true),
+        '{' => ('{', '}', true),
+        ')' => ('(', ')', false),
+        ']' => ('[', ']', false),
+        _ => ('{', '}', false),
+    };
     let mut depth = 0i32;
     if fwd {
         for (k, x) in rope.chars_at(i).enumerate().take(LIMIT) {
-            if x == open { depth += 1 } else if x == close { depth -= 1; if depth == 0 { return Some((i, i + k)); } }
+            if x == open {
+                depth += 1
+            } else if x == close {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((i, i + k));
+                }
+            }
         }
     } else {
         let mut it = rope.chars_at(i + 1);
@@ -126,34 +192,66 @@ pub fn match_bracket(rope: &Rope, pos: usize) -> Option<(usize, usize)> {
         for _ in 0..LIMIT {
             let Some(x) = it.prev() else { break };
             j -= 1;
-            if x == close { depth += 1 } else if x == open { depth -= 1; if depth == 0 { return Some((i, j)); } }
+            if x == close {
+                depth += 1
+            } else if x == open {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((i, j));
+                }
+            }
         }
     }
     None
 }
 
 #[derive(Clone)]
-pub struct Tok { pub text: String, pub color: Color, pub bold: bool, pub italic: bool }
+pub struct Tok {
+    pub text: String,
+    pub color: Color,
+    pub bold: bool,
+    pub italic: bool,
+}
 
+#[derive(Default)]
 pub struct Hl {
     syntax: Option<String>, // syntax name
     dark: bool,
-    lines: Vec<Vec<Tok>>,   // highlighted lines
+    lines: Vec<Vec<Tok>>,                      // highlighted lines
     states: Vec<(ParseState, HighlightState)>, // state at start of line i (len == lines.len()+1)
 }
 
-impl Default for Hl { fn default() -> Self { Hl { syntax: None, dark: false, lines: vec![], states: vec![] } } }
-
 fn find_syntax(lang: &str, ext: Option<&str>) -> Option<&'static SyntaxReference> {
     let ss = syntax_set();
-    if lang == "text" { return None; }
+    if lang == "text" {
+        return None;
+    }
     let by = |e: &str| ss.find_syntax_by_extension(e);
     let mapped = match lang {
-        "rust" => "rs", "c" => "c", "cpp" => "cpp", "cs" => "cs", "java" => "java", "python" => "py", "javascript" => "js",
-        "html" => "html", "css" => "css", "xml" => "xml", "json" => "json", "markdown" => "md", "shell" => "sh",
-        "batch" => "bat", "ini" => "ini", "sql" => "sql", "yaml" => "yaml", "toml" => "toml", "slint" => "rs", _ => "",
+        "rust" => "rs",
+        "c" => "c",
+        "cpp" => "cpp",
+        "cs" => "cs",
+        "java" => "java",
+        "python" => "py",
+        "javascript" => "js",
+        "html" => "html",
+        "css" => "css",
+        "xml" => "xml",
+        "json" => "json",
+        "markdown" => "md",
+        "shell" => "sh",
+        "batch" => "bat",
+        "ini" => "ini",
+        "sql" => "sql",
+        "yaml" => "yaml",
+        "toml" => "toml",
+        "slint" => "rs",
+        _ => "",
     };
-    by(mapped).or_else(|| ext.and_then(by)).filter(|s| s.name != "Plain Text")
+    by(mapped)
+        .or_else(|| ext.and_then(by))
+        .filter(|s| s.name != "Plain Text")
 }
 
 impl Hl {
@@ -162,49 +260,76 @@ impl Hl {
         let syn = find_syntax(lang, ext);
         let name = syn.map(|s| s.name.clone());
         if name != self.syntax || dark != self.dark {
-            self.syntax = name; self.dark = dark; self.lines.clear(); self.states.clear();
-            if let Some(s) = syn { self.states.push((ParseState::new(s), HighlightState::new(&Highlighter::new(theme(dark)), ScopeStack::new()))); }
+            self.syntax = name;
+            self.dark = dark;
+            self.lines.clear();
+            self.states.clear();
+            if let Some(s) = syn {
+                self.states.push((
+                    ParseState::new(s),
+                    HighlightState::new(&Highlighter::new(theme(dark)), ScopeStack::new()),
+                ));
+            }
         }
     }
 
     /// Drop cached lines from `line` on (text changed there).
     pub fn invalidate(&mut self, line: usize) {
-        if self.lines.len() > line { self.lines.truncate(line); self.states.truncate(line + 1); }
+        if self.lines.len() > line {
+            self.lines.truncate(line);
+            self.states.truncate(line + 1);
+        }
     }
-
 
     /// Highlight lines until `upto` (exclusive) is cached, doing at most `budget` lines. Returns true if done.
     pub fn work(&mut self, rope: &Rope, upto: usize, budget: usize) -> bool {
-        if self.syntax.is_none() { return true; }
+        if self.syntax.is_none() {
+            return true;
+        }
         let total = rope.len_lines();
         let upto = upto.min(total);
         let start = self.lines.len();
-        if start >= upto { return true; }
+        if start >= upto {
+            return true;
+        }
         let ss = syntax_set();
         let hl = Highlighter::new(theme(self.dark));
         let mut line = String::new();
         for i in start..upto.min(start + budget) {
             line.clear();
-            for chunk in rope.line(i).chunks() { line.push_str(chunk); }
-            while line.ends_with('\n') || line.ends_with('\r') { line.pop(); }
+            for chunk in rope.line(i).chunks() {
+                line.push_str(chunk);
+            }
+            while line.ends_with('\n') || line.ends_with('\r') {
+                line.pop();
+            }
             line.push('\n');
             let (mut ps, mut hs) = self.states.last().cloned().unwrap();
             let ops = ps.parse_line(&line, ss).unwrap_or_default();
             let toks = HighlightIterator::new(&mut hs, &ops, &line, &hl)
                 .filter_map(|(st, t)| {
                     let t = t.trim_end_matches(['\n', '\r']);
-                    if t.is_empty() { return None; }
+                    if t.is_empty() {
+                        return None;
+                    }
                     let c = st.foreground;
-                    Some(Tok { text: t.to_string(), color: Color::from_argb_u8(255, c.r, c.g, c.b),
-                        bold: st.font_style.contains(FontStyle::BOLD), italic: st.font_style.contains(FontStyle::ITALIC) })
-                }).collect();
+                    Some(Tok {
+                        text: t.to_string(),
+                        color: Color::from_argb_u8(255, c.r, c.g, c.b),
+                        bold: st.font_style.contains(FontStyle::BOLD),
+                        italic: st.font_style.contains(FontStyle::ITALIC),
+                    })
+                })
+                .collect();
             self.lines.push(toks);
             self.states.push((ps, hs));
         }
         self.lines.len() >= upto
     }
 
-    pub fn line(&self, i: usize) -> Option<&[Tok]> { self.lines.get(i).map(|v| v.as_slice()) }
+    pub fn line(&self, i: usize) -> Option<&[Tok]> {
+        self.lines.get(i).map(|v| v.as_slice())
+    }
 }
 
 #[cfg(test)]

@@ -13,8 +13,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn sibling_temp_path(path: &Path, kind: &str) -> PathBuf {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("document");
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("document");
     let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     parent.join(format!(".{name}.notedit-{kind}-{}-{n}", std::process::id()))
 }
@@ -28,7 +34,10 @@ fn create_sibling_temp(path: &Path) -> io::Result<(PathBuf, File)> {
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "unable to allocate a unique temporary file"))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "unable to allocate a unique temporary file",
+    ))
 }
 
 /// Write a complete document without truncating the destination first.
@@ -41,10 +50,19 @@ pub fn durable_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// Like [`durable_write`], but the contents are streamed by `fill` (used for
 /// huge memory-mapped files in hex mode).
-pub fn durable_write_with(path: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+pub fn durable_write_with(
+    path: &Path,
+    fill: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let old_metadata = fs::metadata(path).ok();
-    if old_metadata.as_ref().is_some_and(|m| m.permissions().readonly()) {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "destination is read-only"));
+    if old_metadata
+        .as_ref()
+        .is_some_and(|m| m.permissions().readonly())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "destination is read-only",
+        ));
     }
     let old_permissions = old_metadata.map(|m| m.permissions());
     let (temp, mut file) = create_sibling_temp(path)?;
@@ -86,9 +104,15 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn dir() -> PathBuf {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let d = std::env::temp_dir().join(format!("notedit-file-io-{}-{stamp}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!(
+            "notedit-file-io-{}-{stamp}-{n}",
+            std::process::id()
+        ));
         fs::create_dir_all(&d).unwrap();
         d
     }
@@ -125,7 +149,9 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(fs::read(&p).unwrap(), b"keep me");
 
+        // Restore write access so the private temp dir can be removed.
         let mut permissions = fs::metadata(&p).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
         permissions.set_readonly(false);
         fs::set_permissions(&p, permissions).unwrap();
         fs::remove_dir_all(d).unwrap();
@@ -140,9 +166,13 @@ pub fn canon(p: &Path) -> std::io::Result<PathBuf> {
 }
 
 pub fn strip_verbatim(s: &str) -> String {
-    if let Some(r) = s.strip_prefix(r"\\?\UNC\") { return format!(r"\\{r}"); }
+    if let Some(r) = s.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{r}");
+    }
     if let Some(r) = s.strip_prefix(r"\\?\") {
-        if r.as_bytes().get(1) == Some(&b':') { return r.to_string(); }
+        if r.as_bytes().get(1) == Some(&b':') {
+            return r.to_string();
+        }
     }
     s.to_string()
 }

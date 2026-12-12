@@ -1,21 +1,51 @@
 //! Search helpers (plain / whole word / regex, case options).
 use regex::{Regex, RegexBuilder};
 
-pub fn build(needle: &str, match_case: bool, whole_word: bool, use_regex: bool) -> Result<Regex, String> {
-    if needle.is_empty() { return Err("請輸入搜尋字串".into()); }
-    let mut pat = if use_regex { needle.to_string() } else { regex::escape(needle) };
-    if whole_word { pat = format!(r"\b(?:{})\b", pat); }
-    RegexBuilder::new(&pat).case_insensitive(!match_case).multi_line(true).build().map_err(|e| format!("規則運算式錯誤：{}", e))
+pub fn build(
+    needle: &str,
+    match_case: bool,
+    whole_word: bool,
+    use_regex: bool,
+) -> Result<Regex, String> {
+    if needle.is_empty() {
+        return Err("請輸入搜尋字串".into());
+    }
+    let mut pat = if use_regex {
+        needle.to_string()
+    } else {
+        regex::escape(needle)
+    };
+    if whole_word {
+        pat = format!(r"\b(?:{})\b", pat);
+    }
+    RegexBuilder::new(&pat)
+        .case_insensitive(!match_case)
+        .multi_line(true)
+        .build()
+        .map_err(|e| format!("規則運算式錯誤：{}", e))
 }
 
 /// Find next (forward) after `from`, or previous before `from`, with wrap-around. Skips empty matches at `from`.
-pub fn find(re: &Regex, text: &str, from_start: usize, from_end: usize, forward: bool) -> Option<(usize, usize)> {
+pub fn find(
+    re: &Regex,
+    text: &str,
+    from_start: usize,
+    from_end: usize,
+    forward: bool,
+) -> Option<(usize, usize)> {
     if forward {
         let ok = |m: &regex::Match| !(m.start() == m.end() && m.start() == from_end);
-        re.find_iter(text).find(|m| m.start() >= from_end && ok(m)).or_else(|| re.find_iter(text).next()).map(|m| (m.start(), m.end()))
+        re.find_iter(text)
+            .find(|m| m.start() >= from_end && ok(m))
+            .or_else(|| re.find_iter(text).next())
+            .map(|m| (m.start(), m.end()))
     } else {
         let all: Vec<_> = re.find_iter(text).map(|m| (m.start(), m.end())).collect();
-        all.iter().rev().find(|m| m.0 < from_start).or(all.last()).copied()
+        all.iter()
+            .rev()
+            .find(|m| m.0 < from_start)
+            .or(all.last())
+            .copied()
     }
 }
 

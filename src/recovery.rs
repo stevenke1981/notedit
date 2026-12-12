@@ -35,7 +35,10 @@ pub struct RecoverySession {
 
 impl RecoverySession {
     pub fn new(docs: Vec<RecoveryDoc>) -> Self {
-        Self { version: RECOVERY_VERSION, docs }
+        Self {
+            version: RECOVERY_VERSION,
+            docs,
+        }
     }
 }
 
@@ -84,8 +87,12 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir() -> PathBuf {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("notedit-recovery-{}-{stamp}", std::process::id()));
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("notedit-recovery-{}-{stamp}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -146,5 +153,4 @@ mod tests {
         assert_eq!(loaded.docs[0].disk_modified_ns, None);
         std::fs::remove_dir_all(dir).unwrap();
     }
-
 }

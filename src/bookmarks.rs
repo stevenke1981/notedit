@@ -1,9 +1,11 @@
 //! Batch line operations in character offsets, matching the editor buffer.
-use std::collections::BTreeSet;
 use ropey::Rope;
+use std::collections::BTreeSet;
 
 pub fn invert(rope: &Rope, marks: &BTreeSet<usize>) -> BTreeSet<usize> {
-    (0..rope.len_lines()).filter(|line| !marks.contains(line)).collect()
+    (0..rope.len_lines())
+        .filter(|line| !marks.contains(line))
+        .collect()
 }
 
 /// Copy complete lines in document order, including their existing terminators.
@@ -13,7 +15,9 @@ pub fn collect(rope: &Rope, marks: &BTreeSet<usize>) -> String {
     for &line in marks.range(..rope.len_lines()) {
         let part = rope.line(line).to_string();
         text.push_str(&part);
-        if !part.ends_with('\n') { text.push('\n'); }
+        if !part.ends_with('\n') {
+            text.push('\n');
+        }
     }
     text
 }
@@ -34,8 +38,10 @@ pub fn deletions(rope: &Rope, marks: &BTreeSet<usize>) -> Vec<(usize, usize, Str
     if let Some(last) = ranges.last_mut() {
         let final_blank_marked = rope.line(rope.len_lines() - 1).len_chars() == 0
             && marks.contains(&(rope.len_lines() - 1));
-        if last.1 == rope.len_chars() && last.0 > 0
-            && (final_blank_marked || rope.char(last.1 - 1) != '\n') {
+        if last.1 == rope.len_chars()
+            && last.0 > 0
+            && (final_blank_marked || rope.char(last.1 - 1) != '\n')
+        {
             last.0 -= 1;
         }
     }
@@ -52,7 +58,10 @@ mod tests {
         let rope = Rope::from_str("甲\n\n乙");
         assert_eq!(collect(&rope, &BTreeSet::from([0, 1, 2, 99])), "甲\n\n乙\n");
         assert_eq!(collect(&rope, &BTreeSet::new()), "");
-        assert_eq!(invert(&rope, &BTreeSet::from([1, 99])), BTreeSet::from([0, 2]));
+        assert_eq!(
+            invert(&rope, &BTreeSet::from([1, 99])),
+            BTreeSet::from([0, 2])
+        );
     }
 
     #[test]
@@ -60,9 +69,15 @@ mod tests {
         for text in ["", "甲", "甲\n", "\n\n", "甲\n\n乙\n", "甲\n乙\n丙"] {
             let lines: Vec<_> = text.split('\n').collect();
             for mask in 0..(1 << lines.len()) {
-                let marks: BTreeSet<_> = (0..lines.len()).filter(|i| mask & (1 << i) != 0).collect();
-                let expected = lines.iter().enumerate().filter(|(i, _)| !marks.contains(i))
-                    .map(|(_, line)| *line).collect::<Vec<_>>().join("\n");
+                let marks: BTreeSet<_> =
+                    (0..lines.len()).filter(|i| mask & (1 << i) != 0).collect();
+                let expected = lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !marks.contains(i))
+                    .map(|(_, line)| *line)
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 let mut rope = Rope::from_str(text);
                 crate::editor::apply(&mut rope, &deletions(&Rope::from_str(text), &marks));
                 assert_eq!(rope.to_string(), expected, "text={text:?}, marks={marks:?}");
@@ -91,7 +106,9 @@ mod tests {
                 assert!(!buffer.can_undo());
                 assert!(buffer.redo(&mut sels));
                 assert_eq!(buffer.text(), expected);
-            } else { assert!(!buffer.can_undo()); }
+            } else {
+                assert!(!buffer.can_undo());
+            }
         }
     }
 }

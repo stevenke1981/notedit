@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, Clone)]
-pub struct SessionFile { pub path: PathBuf, pub cursor: usize }
+pub struct SessionFile {
+    pub path: PathBuf,
+    pub cursor: usize,
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -45,29 +48,70 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { font: 15.0, line_spacing: 1.4, tab_width: 4, ligatures: false, font_family: "JetBrains Mono".into(), wrap: false, line_numbers: true, dark: false, preview: false, restore_session: true,
-                   recent: vec![], session: vec![], session_cur: 0, macro_keys: vec![], docmap: false, autocomplete: true, spell: false, spell_ignore: vec![], typewriter: false,
-                   sidebar: 0, workspace: None, workspace_expanded: vec![], theme_light: BTreeMap::new(), theme_dark: BTreeMap::new(), keys: BTreeMap::new() }
+        Settings {
+            font: 15.0,
+            line_spacing: 1.4,
+            tab_width: 4,
+            ligatures: false,
+            font_family: "JetBrains Mono".into(),
+            wrap: false,
+            line_numbers: true,
+            dark: false,
+            preview: false,
+            restore_session: true,
+            recent: vec![],
+            session: vec![],
+            session_cur: 0,
+            macro_keys: vec![],
+            docmap: false,
+            autocomplete: true,
+            spell: false,
+            spell_ignore: vec![],
+            typewriter: false,
+            sidebar: 0,
+            workspace: None,
+            workspace_expanded: vec![],
+            theme_light: BTreeMap::new(),
+            theme_dark: BTreeMap::new(),
+            keys: BTreeMap::new(),
+        }
     }
 }
 
 pub fn config_dir() -> PathBuf {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = if cfg!(windows) { env("APPDATA") }
-        else if cfg!(target_os = "macos") { env("HOME").map(|h| h.join("Library/Application Support")) }
-        else { env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config"))) };
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        env("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config")))
+    };
     base.unwrap_or_else(std::env::temp_dir).join("notedit")
 }
 
-pub fn file() -> PathBuf { std::env::var_os("NOTEDIT_CONFIG").map(PathBuf::from).unwrap_or_else(|| config_dir().join("settings.json")) }
+pub fn file() -> PathBuf {
+    std::env::var_os("NOTEDIT_CONFIG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| config_dir().join("settings.json"))
+}
 
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        std::fs::read_to_string(file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
     pub fn save(&self) -> std::io::Result<()> {
         let f = file();
-        if let Some(d) = f.parent() { std::fs::create_dir_all(d)?; }
+        if let Some(d) = f.parent() {
+            std::fs::create_dir_all(d)?;
+        }
         let json = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         crate::file_io::durable_write(&f, &json)
     }
@@ -84,7 +128,9 @@ mod tests {
     #[test]
     fn roundtrip_and_recent() {
         let mut s = Settings::default();
-        for i in 0..12 { s.add_recent(PathBuf::from(format!("/f{}", i))); }
+        for i in 0..12 {
+            s.add_recent(PathBuf::from(format!("/f{}", i)));
+        }
         s.add_recent(PathBuf::from("/f5"));
         assert_eq!(s.recent.len(), 10);
         assert_eq!(s.recent[0], PathBuf::from("/f5"));
@@ -92,6 +138,13 @@ mod tests {
         let back: Settings = serde_json::from_str(&j).unwrap();
         assert_eq!(back.recent, s.recent);
         let partial: Settings = serde_json::from_str("{\"dark\":true}").unwrap();
-        assert!(partial.dark && partial.font == 15.0 && partial.line_spacing == 1.4 && partial.tab_width == 4 && !partial.ligatures && partial.font_family == "JetBrains Mono");
+        assert!(
+            partial.dark
+                && partial.font == 15.0
+                && partial.line_spacing == 1.4
+                && partial.tab_width == 4
+                && !partial.ligatures
+                && partial.font_family == "JetBrains Mono"
+        );
     }
 }

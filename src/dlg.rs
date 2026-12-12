@@ -5,10 +5,16 @@
 
 pub fn msg() -> rfd::MessageDialog {
     let d = rfd::MessageDialog::new();
-    match crate::ui::win::ParentWindow::get() { Some(p) => d.set_parent(&p), None => d }
+    match crate::ui::win::ParentWindow::get() {
+        Some(p) => d.set_parent(&p),
+        None => d,
+    }
 }
 
 pub fn file() -> rfd::FileDialog {
     let d = rfd::FileDialog::new();
-    match crate::ui::win::ParentWindow::get() { Some(p) => d.set_parent(&p), None => d }
+    match crate::ui::win::ParentWindow::get() {
+        Some(p) => d.set_parent(&p),
+        None => d,
+    }
 }

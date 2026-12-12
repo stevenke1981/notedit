@@ -5,7 +5,10 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimerMode { SingleShot, Repeated }
+pub enum TimerMode {
+    SingleShot,
+    Repeated,
+}
 
 struct Slot {
     deadline: Instant,
@@ -15,28 +18,44 @@ struct Slot {
 }
 
 #[derive(Default)]
-struct Registry { next: u64, generation: u64, slots: HashMap<u64, Slot> }
+struct Registry {
+    next: u64,
+    generation: u64,
+    slots: HashMap<u64, Slot>,
+}
 
 thread_local! { static REG: RefCell<Registry> = RefCell::new(Registry::default()); }
 
 /// A restartable timer; dropping it stops it.
 #[derive(Default)]
-pub struct Timer { id: Cell<Option<u64>> }
+pub struct Timer {
+    id: Cell<Option<u64>>,
+}
 
 impl Timer {
     /// (Re)start the timer; a running timer is restarted with the new callback.
     pub fn start(&self, mode: TimerMode, interval: Duration, cb: impl FnMut() + 'static) {
         let (id, replaced) = REG.with(|r| {
             let mut r = r.borrow_mut();
-            let id = match self.id.get() { Some(id) => id, None => { r.next += 1; r.next } };
+            let id = match self.id.get() {
+                Some(id) => id,
+                None => {
+                    r.next += 1;
+                    r.next
+                }
+            };
             r.generation += 1;
             let generation = r.generation;
-            let old = r.slots.insert(id, Slot {
-                deadline: Instant::now() + interval,
-                period: (mode == TimerMode::Repeated).then_some(interval.max(Duration::from_millis(1))),
-                generation,
-                cb: Some(Box::new(cb)),
-            });
+            let old = r.slots.insert(
+                id,
+                Slot {
+                    deadline: Instant::now() + interval,
+                    period: (mode == TimerMode::Repeated)
+                        .then_some(interval.max(Duration::from_millis(1))),
+                    generation,
+                    cb: Some(Box::new(cb)),
+                },
+            );
             (id, old)
         });
         self.id.set(Some(id));
@@ -47,31 +66,47 @@ impl Timer {
     pub fn stop(&self) {
         // try_with: timers may be dropped during thread-local destruction at exit
         if let Some(id) = self.id.take() {
-            let removed = REG.try_with(|r| r.borrow_mut().slots.remove(&id)).ok().flatten();
+            let removed = REG
+                .try_with(|r| r.borrow_mut().slots.remove(&id))
+                .ok()
+                .flatten();
             drop(removed);
         }
     }
 
     pub fn running(&self) -> bool {
-        self.id.get().is_some_and(|id| REG.try_with(|r| r.borrow().slots.contains_key(&id)).unwrap_or(false))
+        self.id.get().is_some_and(|id| {
+            REG.try_with(|r| r.borrow().slots.contains_key(&id))
+                .unwrap_or(false)
+        })
     }
 
     /// Run `cb` once after `d` (not cancellable, like the old `Timer::single_shot`).
     pub fn single_shot(d: Duration, cb: impl FnOnce() + 'static) {
         let mut cb = Some(cb);
         let t = Timer::default();
-        t.start(TimerMode::SingleShot, d, move || { if let Some(f) = cb.take() { f() } });
+        t.start(TimerMode::SingleShot, d, move || {
+            if let Some(f) = cb.take() {
+                f()
+            }
+        });
         // detach: the slot lives on in the registry until it fires
         t.id.set(None);
     }
 }
 
-impl Drop for Timer { fn drop(&mut self) { self.stop(); } }
+impl Drop for Timer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
 
 /// Drop every pending timer (end of `main`, before thread-local teardown);
 /// callbacks are dropped outside the registry borrow.
 pub fn clear_all() {
-    let slots = REG.try_with(|r| std::mem::take(&mut r.borrow_mut().slots)).unwrap_or_default();
+    let slots = REG
+        .try_with(|r| std::mem::take(&mut r.borrow_mut().slots))
+        .unwrap_or_default();
     drop(slots);
 }
 
@@ -80,14 +115,26 @@ pub fn clear_all() {
 pub fn next_interval() -> Option<Duration> {
     let earliest = REG.with(|r| r.borrow().slots.values().map(|s| s.deadline).min())?;
     let d = earliest.saturating_duration_since(Instant::now());
-    Some(Duration::from_millis(if d >= Duration::from_millis(250) { 250 } else if d >= Duration::from_millis(50) { 50 } else { 10 }))
+    Some(Duration::from_millis(if d >= Duration::from_millis(250) {
+        250
+    } else if d >= Duration::from_millis(50) {
+        50
+    } else {
+        10
+    }))
 }
 
 /// Run every due callback; true when at least one ran.
 pub fn fire_due() -> bool {
     let now = Instant::now();
     let due: Vec<(u64, u64)> = REG.with(|r| {
-        let mut v: Vec<(Instant, u64, u64)> = r.borrow().slots.iter().filter(|(_, s)| s.deadline <= now && s.cb.is_some()).map(|(&id, s)| (s.deadline, id, s.generation)).collect();
+        let mut v: Vec<(Instant, u64, u64)> = r
+            .borrow()
+            .slots
+            .iter()
+            .filter(|(_, s)| s.deadline <= now && s.cb.is_some())
+            .map(|(&id, s)| (s.deadline, id, s.generation))
+            .collect();
         v.sort();
         v.into_iter().map(|(_, id, g)| (id, g)).collect()
     });
@@ -96,13 +143,18 @@ pub fn fire_due() -> bool {
         // take the callback out so it may start/stop timers (including itself)
         let taken = REG.with(|r| {
             let mut r = r.borrow_mut();
-            let s = r.slots.get_mut(&id).filter(|s| s.generation == generation)?;
+            let s = r
+                .slots
+                .get_mut(&id)
+                .filter(|s| s.generation == generation)?;
             let cb = s.cb.take()?;
             let single = s.period.is_none();
             let removed = if single { r.slots.remove(&id) } else { None };
             Some((cb, removed))
         });
-        let Some((mut cb, removed)) = taken else { continue };
+        let Some((mut cb, removed)) = taken else {
+            continue;
+        };
         drop(removed);
         cb();
         ran = true;
@@ -139,10 +191,14 @@ mod tests {
         Timer::single_shot(Duration::ZERO, move || h.set(h.get() + 1));
         let rep = Timer::default();
         let h = hits.clone();
-        rep.start(TimerMode::Repeated, Duration::from_millis(1), move || h.set(h.get() + 10));
+        rep.start(TimerMode::Repeated, Duration::from_millis(1), move || {
+            h.set(h.get() + 10)
+        });
         let stopped = Timer::default();
         let h = hits.clone();
-        stopped.start(TimerMode::SingleShot, Duration::ZERO, move || h.set(h.get() + 1000));
+        stopped.start(TimerMode::SingleShot, Duration::ZERO, move || {
+            h.set(h.get() + 1000)
+        });
         stopped.stop();
         assert!(!stopped.running() && rep.running());
         assert!(next_interval().is_some());
@@ -165,7 +221,9 @@ mod tests {
         t.start(TimerMode::SingleShot, Duration::ZERO, move || {
             n2.set(n2.get() + 1);
             let n3 = n2.clone();
-            t2.start(TimerMode::SingleShot, Duration::ZERO, move || n3.set(n3.get() + 1));
+            t2.start(TimerMode::SingleShot, Duration::ZERO, move || {
+                n3.set(n3.get() + 1)
+            });
         });
         std::thread::sleep(Duration::from_millis(1));
         fire_due();

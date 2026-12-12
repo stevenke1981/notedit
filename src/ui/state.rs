@@ -157,13 +157,20 @@ pub struct UiInner {
 pub struct AppWindow(Rc<UiInner>);
 
 impl Default for AppWindow {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl AppWindow {
     pub fn new() -> Self {
         let mut fields = HashMap::new();
-        let mk = |text: &str, placeholder: &str| { let mut s = TextInputState::new(); s.text = text.into(); s.placeholder = placeholder.into(); s };
+        let mk = |text: &str, placeholder: &str| {
+            let mut s = TextInputState::new();
+            s.text = text.into();
+            s.placeholder = placeholder.into();
+            s
+        };
         fields.insert(FieldId::Find, mk("", ""));
         fields.insert(FieldId::Replace, mk("", ""));
         fields.insert(FieldId::FifDir, mk("", ""));
@@ -174,35 +181,72 @@ impl AppWindow {
         let mut key = mk("", "OpenRouter API key");
         key.password = true;
         fields.insert(FieldId::AiKey, key);
-        fields.insert(FieldId::AiModel, mk("openrouter/free", "openrouter/free 或模型名稱:free"));
+        fields.insert(
+            FieldId::AiModel,
+            mk("openrouter/free", "openrouter/free 或模型名稱:free"),
+        );
         fields.insert(FieldId::AiPrompt, mk("", "例如：整理目前文章或建立 JSON"));
         fields.insert(FieldId::AiLangCustom, mk("", "輸入目標語言，例如葡萄牙文"));
         AppWindow(Rc::new(UiInner {
-            p: Props::default(), dirty: Cell::new(true), focus_editor: Cell::new(false), quit: Cell::new(false), focus_window: Cell::new(false),
-            theme: Cell::new(ThemeColors::default()), fields: RefCell::new(fields), screenshot: RefCell::new(None),
+            p: Props::default(),
+            dirty: Cell::new(true),
+            focus_editor: Cell::new(false),
+            quit: Cell::new(false),
+            focus_window: Cell::new(false),
+            theme: Cell::new(ThemeColors::default()),
+            fields: RefCell::new(fields),
+            screenshot: RefCell::new(None),
         }))
     }
 
     /// true (once) when something changed since the last call
-    pub fn take_dirty(&self) -> bool { self.0.dirty.replace(false) }
-    pub fn request_redraw(&self) { self.0.dirty.set(true); }
+    pub fn take_dirty(&self) -> bool {
+        self.0.dirty.replace(false)
+    }
+    pub fn request_redraw(&self) {
+        self.0.dirty.set(true);
+    }
 
     /// Former `public function focus-editor()`.
-    pub fn invoke_focus_editor(&self) { self.0.focus_editor.set(true); self.0.dirty.set(true); }
-    pub fn take_focus_editor(&self) -> bool { self.0.focus_editor.replace(false) }
+    pub fn invoke_focus_editor(&self) {
+        self.0.focus_editor.set(true);
+        self.0.dirty.set(true);
+    }
+    pub fn take_focus_editor(&self) -> bool {
+        self.0.focus_editor.replace(false)
+    }
 
     /// Close the window without asking again (replaces the old `quit_event_loop`).
-    pub fn request_quit(&self) { self.0.quit.set(true); self.0.dirty.set(true); }
-    pub fn quit_requested(&self) -> bool { self.0.quit.get() }
+    pub fn request_quit(&self) {
+        self.0.quit.set(true);
+        self.0.dirty.set(true);
+    }
+    pub fn quit_requested(&self) -> bool {
+        self.0.quit.get()
+    }
     /// Un-minimise and focus the window (second instance forwarded files).
-    pub fn request_focus_window(&self) { self.0.focus_window.set(true); self.0.dirty.set(true); }
-    pub fn take_focus_window(&self) -> bool { self.0.focus_window.replace(false) }
+    pub fn request_focus_window(&self) {
+        self.0.focus_window.set(true);
+        self.0.dirty.set(true);
+    }
+    pub fn take_focus_window(&self) -> bool {
+        self.0.focus_window.replace(false)
+    }
 
-    pub fn theme(&self) -> ThemeColors { self.0.theme.get() }
-    pub fn set_theme(&self, t: ThemeColors) { if self.0.theme.get() != t { self.0.theme.set(t); self.0.dirty.set(true); } }
+    pub fn theme(&self) -> ThemeColors {
+        self.0.theme.get()
+    }
+    pub fn set_theme(&self, t: ThemeColors) {
+        if self.0.theme.get() != t {
+            self.0.theme.set(t);
+            self.0.dirty.set(true);
+        }
+    }
 
     pub fn field(&self, id: FieldId) -> RefMut<'_, TextInputState> {
-        RefMut::map(self.0.fields.borrow_mut(), |m| m.get_mut(&id).expect("field"))
+        RefMut::map(self.0.fields.borrow_mut(), |m| {
+            m.get_mut(&id).expect("field")
+        })
     }
     pub fn set_field_text(&self, id: FieldId, v: String) {
         let mut f = self.field(id);
@@ -216,17 +260,47 @@ impl AppWindow {
     }
 
     /// borrow an editor state without cloning
-    pub fn view_state(&self, vi: usize) -> Ref<'_, EdState> { if vi == 0 { self.0.p.v0.borrow() } else { self.0.p.v1.borrow() } }
+    pub fn view_state(&self, vi: usize) -> Ref<'_, EdState> {
+        if vi == 0 {
+            self.0.p.v0.borrow()
+        } else {
+            self.0.p.v1.borrow()
+        }
+    }
     /// append Find-in-Files results without cloning the list
-    pub fn extend_hits(&self, rows: Vec<SearchHit>) { if !rows.is_empty() { self.0.p.hits.borrow_mut().extend(rows); self.0.dirty.set(true); } }
-    pub fn hits_ref(&self) -> Ref<'_, Vec<SearchHit>> { self.0.p.hits.borrow() }
-    pub fn side_items_ref(&self) -> Ref<'_, Vec<SideItem>> { self.0.p.side_items.borrow() }
-    pub fn preview_blocks_ref(&self) -> Ref<'_, Vec<Block>> { self.0.p.preview_blocks.borrow() }
-    pub fn ctx_items_ref(&self) -> Ref<'_, Vec<MenuItem>> { self.0.p.ctx_items.borrow() }
-    pub fn tabs_ref(&self) -> Ref<'_, Vec<TabInfo>> { self.0.p.tabs.borrow() }
-    pub fn menus_ref(&self) -> Ref<'_, Vec<Menu>> { self.0.p.menus.borrow() }
+    pub fn extend_hits(&self, rows: Vec<SearchHit>) {
+        if !rows.is_empty() {
+            self.0.p.hits.borrow_mut().extend(rows);
+            self.0.dirty.set(true);
+        }
+    }
+    pub fn hits_ref(&self) -> Ref<'_, Vec<SearchHit>> {
+        self.0.p.hits.borrow()
+    }
+    pub fn side_items_ref(&self) -> Ref<'_, Vec<SideItem>> {
+        self.0.p.side_items.borrow()
+    }
+    pub fn preview_blocks_ref(&self) -> Ref<'_, Vec<Block>> {
+        self.0.p.preview_blocks.borrow()
+    }
+    pub fn ctx_items_ref(&self) -> Ref<'_, Vec<MenuItem>> {
+        self.0.p.ctx_items.borrow()
+    }
+    pub fn tabs_ref(&self) -> Ref<'_, Vec<TabInfo>> {
+        self.0.p.tabs.borrow()
+    }
+    pub fn menus_ref(&self) -> Ref<'_, Vec<Menu>> {
+        self.0.p.menus.borrow()
+    }
 
-    pub fn request_screenshot(&self, p: PathBuf) { *self.0.screenshot.borrow_mut() = Some(p); self.0.dirty.set(true); }
-    pub fn take_screenshot(&self) -> Option<PathBuf> { self.0.screenshot.borrow_mut().take() }
-    pub fn screenshot_pending(&self) -> bool { self.0.screenshot.borrow().is_some() }
+    pub fn request_screenshot(&self, p: PathBuf) {
+        *self.0.screenshot.borrow_mut() = Some(p);
+        self.0.dirty.set(true);
+    }
+    pub fn take_screenshot(&self) -> Option<PathBuf> {
+        self.0.screenshot.borrow_mut().take()
+    }
+    pub fn screenshot_pending(&self) -> bool {
+        self.0.screenshot.borrow().is_some()
+    }
 }

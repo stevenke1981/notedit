@@ -10,7 +10,10 @@ pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
     drop(file);
     if let Err(e) = result {
         if let Err(cleanup) = fs::remove_file(path) {
-            return Err(io::Error::new(e.kind(), format!("{e}；無法清除不完整檔案 {}：{cleanup}", path.display())));
+            return Err(io::Error::new(
+                e.kind(),
+                format!("{e}；無法清除不完整檔案 {}：{cleanup}", path.display()),
+            ));
         }
         return Err(e);
     }
@@ -18,14 +21,22 @@ pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub fn backup(path: &Path, disk: &[u8], buffer: &[u8]) -> io::Result<(PathBuf, PathBuf)> {
-    let name = path.file_name().ok_or_else(|| io::Error::other("無效檔名"))?.to_string_lossy();
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_nanos();
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("無效檔名"))?
+        .to_string_lossy();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos();
     let prefix = format!(".{name}.notedit-ai-{stamp}-{}", std::process::id());
     let disk_path = path.with_file_name(format!("{prefix}.disk.bak"));
     let buffer_path = path.with_file_name(format!("{prefix}.buffer.bak"));
     create(&disk_path, disk)?;
     create(&buffer_path, buffer)?;
-    if fs::read(&disk_path)? != disk || fs::read(&buffer_path)? != buffer { return Err(io::Error::other("備份讀回驗證失敗")); }
+    if fs::read(&disk_path)? != disk || fs::read(&buffer_path)? != buffer {
+        return Err(io::Error::other("備份讀回驗證失敗"));
+    }
     Ok((disk_path, buffer_path))
 }
 
